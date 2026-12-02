@@ -49,6 +49,7 @@ class Dataset:
     names: dict[int, str] = field(default_factory=dict)
     yaml_path: Path | None = None
     splits: dict[str, list[Path]] = field(default_factory=dict)
+    nc: int | None = None  # data.yaml 里的类别数，用于和 names 长度交叉校验
 
     @property
     def image_count(self) -> int:
@@ -131,6 +132,7 @@ def load(root: str | Path) -> Dataset:
 
         raw_names = cfg.get("names")
         names = _parse_names(raw_names)
+        nc = _parse_nc(cfg.get("nc"))
 
         splits: dict[str, list[Path]] = {}
         images: list[Path] = []
@@ -146,7 +148,7 @@ def load(root: str | Path) -> Dataset:
             raise DatasetError(f"{yaml_path.name} 里没有解析到任何图片路径")
 
         unique = _dedupe(images)
-        return Dataset(root=root, images=unique, names=names, yaml_path=yaml_path, splits=splits)
+        return Dataset(root=root, images=unique, names=names, yaml_path=yaml_path, splits=splits, nc=nc)
 
     images_dir = root / "images"
     if images_dir.exists():
@@ -167,6 +169,15 @@ def _parse_names(raw: object) -> dict[int, str]:
     if isinstance(raw, (list, tuple)):
         return {i: str(v) for i, v in enumerate(raw)}
     return {}
+
+
+def _parse_nc(raw: object) -> int | None:
+    """data.yaml 里的 nc；写成字符串或浮点也认，写错就当作没写。"""
+    try:
+        value = int(raw)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    return value if value >= 0 else None
 
 
 def _dedupe(paths: Iterable[Path]) -> list[Path]:

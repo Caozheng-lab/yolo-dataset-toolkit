@@ -187,6 +187,105 @@ def test_split_group_modes(tmp_path: Path, group_by: str):
     assert sum(res.counts.values()) == 4
 
 
+def _make_split_dataset(root: Path, duplicate: bool = True) -> Path:
+    """train/ 和 val/ 各自一份目录；duplicate=True 时 val 里放同一张图。"""
+    for part in ("train", "val"):
+        (root / part / "images").mkdir(parents=True)
+        (root / part / "labels").mkdir()
+    img = Image.new("RGB", (64, 48), (220, 220, 220))
+    ImageDraw.Draw(img).rectangle([10, 8, 30, 28], fill=(200, 40, 40))
+    img.save(root / "train" / "images" / "000.jpg")
+    if duplicate:
+        img.save(root / "val" / "images" / "000.jpg")
+    for part in ("train", "val"):
+        if part == "val" and not duplicate:
+            continue
+        (root / part / "labels" / "000.txt").write_text("0 0.5 0.5 0.4 0.4\n", encoding="utf-8")
+    (root / "data.yaml").write_text(
+        "path: .\ntrain: train/images\nval: val/images\nnc: 1\nnames:\n  0: cat\n",
+        encoding="utf-8",
+    )
+    return root
+
+
+def test_audit_detects_cross_split_leak(tmp_path: Path):
+    root = _make_split_dataset(tmp_path / "leak")
+    result = audit.audit(root)
+    kinds = {i.kind for i in result.issues if i.count}
+    assert "leakage" in kinds
+    assert result.cross_split_leaks >= 2
+    assert result.verdict == "FAIL"
+
+
+def test_audit_no_leak_when_splits_are_clean(tmp_path: Path):
+    root = _make_split_dataset(tmp_path / "clean-split", duplicate=False)
+    Image.new("RGB", (64, 48), (10, 200, 10)).save(root / "val" / "images" / "001.jpg")
+    (root / "val" / "labels" / "001.txt").write_text("0 0.5 0.5 0.4 0.4\n", encoding="utf-8")
+    result = audit.audit(root)
+    assert result.cross_split_leaks == 0
+    assert "leakage" not in {i.kind for i in result.issues if i.count}
+
+
+def test_seg_task_treats_polygons_as_normal(tmp_path: Path):
+    root = _make_dataset(tmp_path / "segmode", n=2, names=("berry",))
+    for i in range(2):
+        (root / "labels" / f"{i:03d}.txt").write_text(
+            "0 0.2 0.2 0.8 0.2 0.8 0.8 0.2 0.8\n", encoding="utf-8"
+        )
+
+    detect = audit.audit(root)
+    assert any(i.kind == "polygon" and i.count for i in detect.issues)
+
+    seg = audit.audit(root, task="seg")
+    assert seg.polygon_lines == 2
+    assert not [i for i in seg.issues if i.kind == "polygon" and i.count]
+    assert seg.verdict == "PASS"
+
+
+def test_seg_task_flags_detection_rows(tmp_path: Path):
+    root = _make_dataset(tmp_path / "segmix", n=2, names=("berry",))
+    result = audit.audit(root, task="seg")
+    assert result.detect_rows == 2
+    assert any(i.kind == "detect_row" and i.count for i in result.issues)
+
+
+def test_audit_flags_nc_mismatch(tmp_path: Path):
+    root = _make_dataset(tmp_path / "nc", n=2, names=("cat", "dog"))
+    yaml_text = (root / "data.yaml").read_text(encoding="utf-8").replace("names:", "nc: 3\nnames:")
+    (root / "data.yaml").write_text(yaml_text, encoding="utf-8")
+
+    result = audit.audit(root)
+    assert result.nc_mismatch == 1
+    assert any(i.kind == "nc_mismatch" and i.count for i in result.issues)
+    assert result.verdict == "FAIL"
+
+
+def test_thresholds_are_adjustable(tmp_path: Path):
+    root = _make_dataset(tmp_path / "tiny", n=2, names=("big",))
+    for i in range(2):
+        (root / "labels" / f"{i:03d}.txt").write_text("0 0.5 0.5 0.05 0.08\n", encoding="utf-8")
+
+    assert audit.audit(root).tiny_boxes == 0
+    assert audit.audit(root, tiny_area=0.01).tiny_boxes == 2
+
+
+def test_fail_on_controls_exit_code(tmp_path: Path):
+    from ydt import cli
+
+    warn_root = _make_dataset(tmp_path / "warn", n=3)
+    (warn_root / "labels" / "000.txt").unlink()
+    assert audit.audit(warn_root).verdict == "WARN"
+    assert cli.main(["audit", str(warn_root)]) == 0
+    assert cli.main(["audit", str(warn_root), "--fail-on", "warn"]) == 1
+    assert cli.main(["audit", str(warn_root), "--fail-on", "never"]) == 0
+
+    fail_root = _make_dataset(tmp_path / "fail", n=3)
+    (fail_root / "labels" / "000.txt").write_text("0 1.2 0.5 0.2 0.2\n", encoding="utf-8")
+    assert audit.audit(fail_root).verdict == "FAIL"
+    assert cli.main(["audit", str(fail_root)]) == 1
+    assert cli.main(["audit", str(fail_root), "--fail-on", "never"]) == 0
+
+
 def test_converter_rejects_path_traversal_in_coco_filename(tmp_path: Path):
     ann = tmp_path / "bad.json"
     ann.write_text(json.dumps({

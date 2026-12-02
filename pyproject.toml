@@ -1,20 +1,33 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "yolo-dataset-toolkit"
-version = "0.2.0"
+version = "0.3.0"
 description = "YOLO 数据集体检、格式转换与防泄漏切分：训练前先知道数据哪里坏了"
 readme = "README.md"
 requires-python = ">=3.9"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Caozheng-lab" }]
-keywords = ["yolo", "dataset", "computer-vision", "annotation", "coco", "voc", "labelme"]
+keywords = [
+    "yolo", "dataset", "computer-vision", "annotation", "coco", "voc", "labelme",
+    "segmentation", "dataset-validation", "data-quality", "train-val-split",
+]
 classifiers = [
-    "Programming Language :: Python :: 3",
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
     "Topic :: Scientific/Engineering :: Image Processing",
+    "Topic :: Utilities",
 ]
 dependencies = [
     "pillow>=9.0",
@@ -26,6 +39,8 @@ dev = ["pytest>=7.0"]
 
 [project.urls]
 Homepage = "https://github.com/Caozheng-lab/yolo-dataset-toolkit"
+Source = "https://github.com/Caozheng-lab/yolo-dataset-toolkit"
+Issues = "https://github.com/Caozheng-lab/yolo-dataset-toolkit/issues"
 
 [project.scripts]
 ydt = "ydt.cli:main"

@@ -44,7 +44,15 @@ def cmd_audit(args: argparse.Namespace) -> int:
 
     start = time.perf_counter()
     try:
-        result = audit_mod.audit(args.path, hash_images=not args.no_hash, max_examples=max(1, args.examples))
+        result = audit_mod.audit(
+            args.path,
+            hash_images=not args.no_hash,
+            max_examples=max(1, args.examples),
+            task=args.task,
+            tiny_area=args.min_box_area,
+            max_aspect=args.max_aspect,
+            imbalance_ratio=args.imbalance_ratio,
+        )
     except Exception as exc:
         print(f"[FAIL] {exc}", file=sys.stderr)
         return 2
@@ -59,7 +67,18 @@ def cmd_audit(args: argparse.Namespace) -> int:
         path = report_mod.write_json(result, args.json)
         print(f"  JSON 结果：{path}")
 
-    return 0 if result.verdict != "FAIL" else 1
+    return _exit_code(result.verdict, args.fail_on)
+
+
+def _exit_code(verdict: str, fail_on: str) -> int:
+    """把结论映射成退出码：never 永不失败，warn 连 WARN 也卡，fail 只卡 FAIL。"""
+    if fail_on == "never":
+        return 0
+    if verdict == "FAIL":
+        return 1
+    if verdict == "WARN" and fail_on == "warn":
+        return 1
+    return 0
 
 
 def cmd_convert(args: argparse.Namespace) -> int:
@@ -183,6 +202,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_audit.add_argument("--json", help="输出 JSON 结果路径")
     p_audit.add_argument("--no-hash", action="store_true", help="跳过重复图检测（大数据集提速）")
     p_audit.add_argument("--examples", type=int, default=0, help="每个问题展示几个具体样例")
+    p_audit.add_argument("--task", default="detect", choices=["detect", "seg"],
+                         help="任务类型：detect=检测（多边形报错），seg=分割（多边形正常、纯检测行提示）")
+    p_audit.add_argument("--fail-on", default="fail", choices=["fail", "warn", "never"],
+                         help="哪种结论让退出码为 1：fail（默认，仅 FAIL）/ warn（WARN 也失败）/ never（永不失败）")
+    p_audit.add_argument("--min-box-area", type=float, default=0.001,
+                         help="超小框阈值，占整图面积的比例，默认 0.001（千分之一）")
+    p_audit.add_argument("--max-aspect", type=float, default=8.0,
+                         help="极端长宽比阈值，默认 8（宽高比超过 8:1 提示）")
+    p_audit.add_argument("--imbalance-ratio", type=float, default=5.0,
+                         help="类别不平衡阈值，最多类/最少类的倍数，默认 5")
     p_audit.add_argument("--show-path", action="store_true",
                          help="报告里显示完整本地路径（默认只显示数据集名，方便分享截图）")
     p_audit.set_defaults(func=cmd_audit)
