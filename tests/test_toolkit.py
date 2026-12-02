@@ -185,3 +185,31 @@ def test_split_group_modes(tmp_path: Path, group_by: str):
     root = _make_dataset(tmp_path / f"g_{group_by}", n=4)
     res = split.split(root, tmp_path / f"o_{group_by}", ratios=(0.5, 0.5, 0), group_by=group_by)
     assert sum(res.counts.values()) == 4
+
+
+
+def test_converter_rejects_path_traversal_in_coco_filename(tmp_path: Path):
+    ann = tmp_path / "bad.json"
+    ann.write_text(json.dumps({
+        "images": [{"id": 1, "file_name": "../escape.jpg", "width": 10, "height": 10}],
+        "annotations": [],
+        "categories": [],
+    }), encoding="utf-8")
+    with pytest.raises(ValueError, match="不安全"):
+        converters.coco_to_yolo(ann, tmp_path, tmp_path / "out")
+
+
+def test_converter_rejects_absolute_labelme_image_path(tmp_path: Path):
+    root = tmp_path / "labelme"
+    root.mkdir()
+    (root / "sample.json").write_text(json.dumps({
+        "imagePath": str(tmp_path / "outside.jpg"),
+        "imageWidth": 10,
+        "imageHeight": 10,
+        "shapes": [{"label": "cat", "shape_type": "rectangle",
+                    "points": [[1, 1], [8, 8]]}],
+    }), encoding="utf-8")
+    (tmp_path / "outside.jpg").write_bytes(b"not actually opened")
+    result = converters.labelme_to_yolo(root, tmp_path / "out")
+    assert result.images == 0
+    assert any("不安全" in item for item in result.skipped)
