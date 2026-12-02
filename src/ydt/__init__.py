@@ -6,9 +6,9 @@
     print(result.verdict, result.instances)
 """
 
-__version__ = "0.3.0"
+__version__ = "0.3.1"
 
-from . import audit, converters, dataset, split  # noqa: E402,F401
+from . import audit, converters, dataset, preview, split  # noqa: E402,F401
 from .converters import coco_to_yolo, labelme_to_yolo, voc_to_yolo, yolo_seg_to_box  # noqa: E402,F401
 
 __all__ = [
@@ -16,6 +16,7 @@ __all__ = [
     "audit",
     "converters",
     "dataset",
+    "preview",
     "split",
     "coco_to_yolo",
     "voc_to_yolo",

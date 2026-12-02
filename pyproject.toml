@@ -4,9 +4,9 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "yolo-dataset-toolkit"
-version = "0.3.0"
-description = "YOLO 数据集体检、格式转换与防泄漏切分：训练前先知道数据哪里坏了"
-readme = "README.md"
+version = "0.3.1"
+description = "YOLO dataset health check, format conversion and leakage-free splitting — know what breaks before you train"
+readme = "README.en.md"
 requires-python = ">=3.9"
 license = "MIT"
 license-files = ["LICENSE"]

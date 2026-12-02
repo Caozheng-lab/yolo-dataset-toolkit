@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw
 
-from ydt import audit, converters, demo, split
+from ydt import audit, converters, demo, preview, split
 
 
 def _make_dataset(root: Path, n: int = 6, names=("cat", "dog")) -> Path:
@@ -284,6 +284,50 @@ def test_fail_on_controls_exit_code(tmp_path: Path):
     assert audit.audit(fail_root).verdict == "FAIL"
     assert cli.main(["audit", str(fail_root)]) == 1
     assert cli.main(["audit", str(fail_root), "--fail-on", "never"]) == 0
+
+
+def test_preview_draws_suspicious_boxes(tmp_path: Path):
+    root = _make_dataset(tmp_path / "preview", n=4, names=("cat",))
+    (root / "labels" / "000.txt").write_text("0 0.5 0.5 0.02 0.02\n", encoding="utf-8")   # 超小框
+    (root / "labels" / "001.txt").write_text("0 1.2 0.5 0.2 0.2\n", encoding="utf-8")     # 越界
+    (root / "labels" / "002.txt").unlink()                                                # 缺标签
+
+    res = preview.render(root, tmp_path / "preview.png")
+    assert res.sheets and res.sheets[0].exists()
+    assert res.total_problem >= 3
+    assert len(res.findings) >= 3
+    kinds = {k for f in res.findings for k in f.kinds}
+    assert {"tiny", "oob", "missing"} <= kinds
+
+    with Image.open(res.sheets[0]) as im:
+        assert im.width > 300 and im.height > 200
+
+
+def test_preview_only_filter(tmp_path: Path):
+    root = _make_dataset(tmp_path / "only", n=3, names=("cat",))
+    (root / "labels" / "000.txt").write_text("0 0.5 0.5 0.02 0.02\n", encoding="utf-8")
+    (root / "labels" / "001.txt").unlink()
+
+    res = preview.render(root, tmp_path / "only.png", only={"missing"})
+    assert {k for f in res.findings for k in f.kinds} == {"missing"}
+
+
+def test_preview_clean_dataset_makes_empty_sheet(tmp_path: Path):
+    from ydt import cli
+
+    root = _make_dataset(tmp_path / "cleanprev", n=3, names=("cat",))
+    res = preview.render(root, tmp_path / "clean.png")
+    assert res.total_problem == 0
+    assert res.sheets[0].exists()
+    assert cli.main(["inspect", str(root), "-o", str(tmp_path / "cli.png")]) == 0
+    assert (tmp_path / "cli.png").exists()
+
+
+def test_preview_rejects_unknown_only(tmp_path: Path):
+    from ydt import cli
+
+    root = _make_dataset(tmp_path / "badonly", n=2, names=("cat",))
+    assert cli.main(["inspect", str(root), "-o", str(tmp_path / "x.png"), "--only", "nope"]) == 2
 
 
 def test_converter_rejects_path_traversal_in_coco_filename(tmp_path: Path):

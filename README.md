@@ -13,6 +13,8 @@ YOLO 训练最贵的成本不是 GPU，是“训完 12 小时才发现 val 集�
 
 不依赖 `ultralytics`，不下载模型，纯本地跑，CI 里也能跑。
 
+![终端演示](docs/demo.gif)
+
 ---
 
 ## 它到底查什么
@@ -75,7 +77,7 @@ ydt audit demo-dataset --examples 3
 
 ---
 
-## 四个命令
+## 五个命令
 
 ### 1. `ydt audit` —— 体检
 
@@ -173,6 +175,21 @@ ydt split datasets/fruit -o datasets/fruit-split --ratios 0.8,0.2 --seed 42
 | orange | 52    | 11  |
 ```
 
+### 5. `ydt inspect` —— 把有问题的框画出来
+
+`audit` 告诉你“有 472 个超小框”，`inspect` 告诉你“是这 12 张图里的”。
+命中问题的图会拼成 4 列缩略图网格，问题框用红/橙描边，正常框灰色，直接看得出是标注手的错还是数据本身就这样：
+
+```bash
+ydt inspect datasets/strawberry -o inspect.png --limit 16
+ydt inspect datasets/strawberry --only tiny,oob      # 只看某几类问题
+ydt inspect datasets/strawberry --cols 3 --thumb 480 # 想看清细节时放大
+```
+
+![可疑框预览](docs/inspect-demo.png)
+
+`--only` 支持 `oob,polygon,unknown,tiny,ratio,missing,empty,bad`，输出是单张 PNG，贴进 issue、发群里、给标注同学返工都行。
+
 ---
 
 ## 实战：在 566 张草莓成熟度数据集上跑出来的结果
@@ -214,7 +231,7 @@ print(res.images, res.boxes, res.names)
 
 ```bash
 pip install -e ".[dev]"
-pytest -q      # 22 个用例，全部用临时目录合成数据，不需要下载数据集
+pytest -q      # 26 个用例，全部用临时目录合成数据，不需要下载数据集
 ```
 
 ## 设计取舍
@@ -225,10 +242,32 @@ pytest -q      # 22 个用例，全部用临时目录合成数据，不需要下
 - **跨 split 泄漏单列成 error**：重复图本身只是冗余（warn），但同一张图落在 train 和 val 两侧就是评测失效，必须拦住构建。
 - **阈值可调而不是写死**：小目标、长条物体、长尾类别的合理区间差很多，默认值只是常见情况。
 
+## 和 ultralytics 自带的检查有什么不同
+
+ultralytics 的 `check_det_dataset` 是训练入口的一部分：校验 `data.yaml` 里的路径、把标签扫一遍缓存成 `.npy` 加速后续 epoch、对损坏图片和格式不对的行报警、统计类别与实例数。它保证“这批数据能被训练起来”。
+
+`ydt` 管的是另一半：**这批数据值不值得训、评测结果可不可信**。
+
+| 检查项 | ultralytics 训练时 | ydt |
+| --- | --- | --- |
+| `data.yaml` 路径 / 文件存在性 | ✅ 报错拦住 | ✅ |
+| 标签缓存（加速训练） | ✅ 生成 `.npy` | ❌ 不碰训练产物 |
+| 损坏图片 / 格式不合法行 | ✅ 跳过并警告 | ✅ 逐条列出是哪一行 |
+| `nc` 与 `names` 数量一致 | 读表时可能报错 | ✅ 单列一条 error 并给修法 |
+| 近重复图片 | ❌ | ✅ 感知哈希分组 |
+| 同一张图跨 train / val | ❌ 不区分 split | ✅ 单独判 **error** |
+| 类别不平衡 | 只统计数量 | ✅ 阈值可调的告警 |
+| 超小框 / 极端长宽比 | ❌ | ✅ 阈值可调 |
+| 可疑框可视化 | ❌ | ✅ `ydt inspect` |
+| COCO / VOC / LabelMe 转 YOLO | ❌（只读自己的格式） | ✅ 带文件名安全校验 |
+| 防泄漏切分 | ❌ | ✅ 按重复图 / 视频帧分组 |
+
+两者不是替代关系：正常训练用 ultralytics 自己的检查就够了；**接手别人的数据集、复现论文、或者怀疑 val 分数虚高时**，再补一遍 `ydt audit`。
+
 ## Roadmap
 
 - [ ] 预标注：用 `ultralytics` 的 YOLO-World / 检测模型生成候选框，人工只做修正（依赖保持可选）
-- [ ] `ydt inspect`：把可疑框画到图上，输出缩略图网格，肉眼抽检
+- [x] `ydt inspect`：把可疑框画到图上，输出缩略图网格，肉眼抽检（v0.3.1）
 - [ ] `ydt merge`：多批标注合并去重
 - [ ] 支持 DOTA 旋转框的格式检查
 

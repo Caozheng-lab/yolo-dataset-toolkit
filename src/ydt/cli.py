@@ -169,6 +169,35 @@ def cmd_seg2box(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_inspect(args: argparse.Namespace) -> int:
+    from . import preview
+
+    only = {k.strip() for k in args.only.split(",") if k.strip()} if args.only else None
+    unknown = only - set(preview.SHORT) if only else set()
+    if unknown:
+        print(f"[FAIL] --only 不认识这些类型：{', '.join(sorted(unknown))}；"
+              f"可选：{', '.join(sorted(preview.SHORT))}", file=sys.stderr)
+        return 2
+
+    try:
+        res = preview.render(
+            args.path, args.out,
+            limit=max(1, args.limit), only=only, cols=max(1, args.cols), thumb=max(96, args.thumb),
+        )
+    except Exception as exc:
+        print(f"[FAIL] {exc}", file=sys.stderr)
+        return 2
+
+    print(f"[ OK ] 可疑标注预览：{res.sheets[0]}")
+    print(f"       命中 {res.total_problem} 张，图上展示 {len(res.findings)} 张"
+          f"{'（其余用 --limit 调大）' if res.total_problem > len(res.findings) else ''}")
+    for finding in res.findings[:5]:
+        print(f"       · {finding.image.name}  {' '.join(finding.kinds)}")
+    if res.total_problem > len(res.findings):
+        print(f"       还有 {res.total_problem - len(res.findings)} 张未展示")
+    return 0
+
+
 def cmd_demo(args: argparse.Namespace) -> int:
     from . import demo
 
@@ -242,6 +271,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_seg.add_argument("-o", "--out", required=True, help="输出目录")
     p_seg.add_argument("--link", dest="mode", action="store_const", const="link", default="copy")
     p_seg.set_defaults(func=cmd_seg2box)
+
+    p_ins = sub.add_parser("inspect", help="可疑标注可视化：把有问题的框画出来拼成缩略图")
+    p_ins.add_argument("path", help="数据集目录或 data.yaml")
+    p_ins.add_argument("-o", "--out", default="inspect-preview.png",
+                       help="输出 PNG 路径，或交给目录（默认 inspect-preview.png）")
+    p_ins.add_argument("--limit", type=int, default=16, help="最多展示几张图，默认 16")
+    p_ins.add_argument("--cols", type=int, default=4, help="每行几张，默认 4")
+    p_ins.add_argument("--thumb", type=int, default=320, help="单张缩略图边长，默认 320")
+    p_ins.add_argument("--only", help="只画某几类问题，逗号分隔：oob,polygon,unknown,tiny,ratio,missing,empty,bad")
+    p_ins.set_defaults(func=cmd_inspect)
 
     p_demo = sub.add_parser("demo", help="生成合成数据集用于演示")
     p_demo.add_argument("-o", "--out", default="demo-dataset", help="输出目录")
