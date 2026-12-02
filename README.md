@@ -186,7 +186,7 @@ print(res.images, res.boxes, res.names)
 
 ```bash
 pip install -e ".[dev]"
-pytest -q      # 13 个用例，全部用临时目录合成数据，不需要下载数据集
+pytest -q      # 15 个用例，全部用临时目录合成数据，不需要下载数据集
 ```
 
 ## 设计取舍

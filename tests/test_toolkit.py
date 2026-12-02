@@ -187,7 +187,6 @@ def test_split_group_modes(tmp_path: Path, group_by: str):
     assert sum(res.counts.values()) == 4
 
 
-
 def test_converter_rejects_path_traversal_in_coco_filename(tmp_path: Path):
     ann = tmp_path / "bad.json"
     ann.write_text(json.dumps({
