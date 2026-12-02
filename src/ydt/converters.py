@@ -37,6 +37,20 @@ class ConvertResult:
         return len(self.names)
 
 
+def _safe_filename(value: str, *, context: str) -> str:
+    """Reject paths and ambiguous names before using annotation-controlled filenames.
+
+    Conversion intentionally writes a flat images/labels directory, so only a
+    single safe filename is accepted. This prevents ../ traversal and collisions
+    caused by silently discarding parent directories.
+    """
+    candidate = Path(value)
+    if (not value or candidate.is_absolute() or candidate.name != value
+            or value in {".", ".."} or "/" in value or "\\" in value):
+        raise ValueError(f"{context}: 不安全或不支持的文件名 {value!r}")
+    return value
+
+
 def _prepare(out: Path) -> tuple[Path, Path]:
     img_dir = out / "images"
     lbl_dir = out / "labels"
@@ -129,7 +143,7 @@ def coco_to_yolo(
 
     done: set[str] = set()
     for img in payload.get("images", []):
-        name = img["file_name"]
+        name = _safe_filename(str(img.get("file_name", "")), context="COCO file_name")
         if name in done:
             result.skipped.append(f"{name}: 重名，已跳过")
             continue
@@ -224,6 +238,11 @@ def voc_to_yolo(
     idx = {name: i for i, name in enumerate(result.names)}
 
     for xml, filename, width, height, objects in parsed:
+        try:
+            filename = _safe_filename(filename, context=f"VOC {xml.name}")
+        except ValueError as exc:
+            result.skipped.append(str(exc))
+            continue
         src = src_dir / filename
         if not src.exists():
             candidates = list(src_dir.glob(Path(filename).stem + ".*"))
@@ -292,6 +311,12 @@ def labelme_to_yolo(
     idx = {name: i for i, name in enumerate(result.names)}
 
     for js, payload, image_path, shapes in items:
+        try:
+            if image_path:
+                image_path = _safe_filename(str(image_path), context=f"LabelMe {js.name} imagePath")
+        except ValueError as exc:
+            result.skipped.append(str(exc))
+            continue
         src = (js.parent / image_path) if image_path else None
         if src is None or not src.exists():
             candidates = [p for p in js.parent.iterdir() if p.suffix.lower() in {".jpg", ".jpeg", ".png", ".bmp"}]
