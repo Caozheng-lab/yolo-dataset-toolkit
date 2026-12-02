@@ -1,6 +1,7 @@
 # yolo-dataset-toolkit
 
 [![tests](https://github.com/Caozheng-lab/yolo-dataset-toolkit/actions/workflows/test.yml/badge.svg)](https://github.com/Caozheng-lab/yolo-dataset-toolkit/actions/workflows/test.yml)
+[![pypi](https://img.shields.io/pypi/v/yolo-dataset-toolkit.svg)](https://pypi.org/project/yolo-dataset-toolkit/)
 [![python](https://img.shields.io/badge/python-3.9%2B-blue)](https://www.python.org/)
 [![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![deps](https://img.shields.io/badge/deps-Pillow%20%2B%20PyYAML-lightgrey)](pyproject.toml)
@@ -8,7 +9,7 @@
 **训练之前，先花 30 秒知道你的数据集哪里坏了。**
 
 YOLO 训练最贵的成本不是 GPU，是“训完 12 小时才发现 val 集里混着 train 的同一张图”。
-`ydt` 用三条命令把这类问题提前暴露：`audit` 体检、`convert` 转格式、`split` 防泄漏切分。
+`ydt` 用几条命令把这类问题提前暴露：`audit` 体检、`convert` 转格式、`split` 防泄漏切分、`seg2box` 多边形转框。
 
 不依赖 `ultralytics`，不下载模型，纯本地跑，CI 里也能跑。
 
